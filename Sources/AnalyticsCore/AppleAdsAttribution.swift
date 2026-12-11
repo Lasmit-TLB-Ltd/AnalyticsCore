@@ -25,6 +25,10 @@ struct AppleAdsPayload: Decodable {
         properties["apple_ads_conversion_type"] = conversionType
         return properties
     }
+
+    /// An attributed answer always lands whole. An unattributed one only fills a profile with no answer yet,
+    /// because the profile is shared by every install on the account.
+    var overwritesProfile: Bool { attribution }
 }
 
 enum AppleAdsStep: Equatable {
@@ -80,7 +84,12 @@ extension AnalyticsManager {
             case .done:
                 if status == 200, let payload = try? JSONDecoder().decode(AppleAdsPayload.self, from: data) {
                     let properties = payload.properties
-                    Mixpanel.mainInstance().people.set(properties: properties)
+                    let people: People = Mixpanel.mainInstance().people
+                    if payload.overwritesProfile {
+                        people.set(properties: properties)
+                    } else {
+                        people.setOnce(properties: properties)
+                    }
                     for (name, value) in properties.sorted(by: { $0.key < $1.key }) {
                         DDLogInfo("[📍] \(name) set to: \(value)")
                     }
